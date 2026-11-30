@@ -86,6 +86,16 @@ textarea{width:100%;resize:vertical;min-height:38px}
 .login input[type=email]{font-size:16px;padding:11px 12px}
 .login .chk{display:flex;align-items:center;gap:8px;font-weight:500;color:var(--gray)}
 .login .btn.primary{padding:11px;font-size:15px;margin-top:4px}
+.login .lg-q{font-size:13px;color:var(--gray);margin:2px 0 8px}
+.lg-lista{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
+.lg-conta{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.lg-conta:hover{border-color:var(--sky2);background:#FAFBFD}
+.lg-conta .ent{flex:1;text-align:left;border:none;background:transparent;padding:12px 16px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.lg-conta .ent b{font-size:15.5px;color:var(--ink)}
+.lg-conta .ent span{font-size:13px;color:var(--gray)}
+.lg-conta .ent:disabled{opacity:.6;cursor:wait}
+.lg-conta .x{border:none;border-left:1px solid var(--line);background:transparent;width:48px;font-size:18px;color:var(--gray);cursor:pointer}
+.lg-conta .x:hover{background:var(--red-bg);color:var(--red)}
 .login .lg-foot{margin:6px 0 0;font-size:12px;color:var(--gray);line-height:1.5}
 .login .lg-autor{margin:0;text-align:center;font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:11.5px;color:#9AA0B2}
 .pend{opacity:.65}
@@ -290,8 +300,12 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 20px;color:var(--gray);f
     <div class="lg-logos"><img src="img/logo-fo-ufpel.png" alt="FO-UFPel"><img src="img/logo-nctbio.png" alt="NCTBio"></div>
     <h2>Checklist de Atividades do Laboratório</h2>
     <p class="lg-sub">Entre com o e-mail cadastrado na equipe do laboratório.</p>
-    <label for="lgEmail">E-mail</label>
-    <input type="email" id="lgEmail" name="email" autocomplete="email" inputmode="email" placeholder="seu.email@ufpel.edu.br" required>
+    <div id="lgContas" class="hidden">
+      <div class="lg-q">Toque no seu nome para entrar:</div>
+      <div id="lgLista" class="lg-lista"></div>
+    </div>
+    <label for="lgEmail" id="lgLabel">E-mail</label>
+    <input type="email" id="lgEmail" name="email" autocomplete="email" inputmode="email" placeholder="">
     <label class="chk"><input type="checkbox" id="lgKeep" checked> Manter conectado neste dispositivo</label>
     <div class="err hidden" id="lgErr"></div>
     <button class="btn primary" id="lgBtn" type="submit">Entrar</button>
@@ -447,11 +461,28 @@ function renderUser(){
   $("uMail").textContent = s.email + " · registros saem com este nome";
   $("uAv").textContent = iniciais(s.nome || s.email);
 }
+/* contas já usadas neste aparelho (só nome e e-mail; nada de senha) */
+function getContas(){ try { return JSON.parse(lsGet("nctbio_contas")||"[]"); } catch(e){ return []; } }
+function setContas(a){ lsSet("nctbio_contas", JSON.stringify(a.slice(0,8))); }
+function lembrarConta(nome, email){ const a = getContas().filter(c=>c.email.toLowerCase()!==email.toLowerCase()); a.unshift({nome, email}); setContas(a); }
+function renderContas(){
+  const a = getContas();
+  $("lgContas").classList.toggle("hidden", !a.length);
+  $("lgLabel").textContent = a.length ? "Ou entre com outro e-mail" : "E-mail";
+  $("lgLista").innerHTML = a.map((c,i)=>'<div class="lg-conta"><button type="button" class="ent" data-conta="'+i+'"><b>'+esc(c.nome)+'</b><span>'+esc(c.email)+'</span></button><button type="button" class="x" data-esquecer="'+i+'" title="Remover deste aparelho" aria-label="Remover '+esc(c.nome)+' deste aparelho">×</button></div>').join("");
+}
+$("lgLista").addEventListener("click", e=>{
+  const x = e.target.closest("[data-esquecer]");
+  if (x){ const a = getContas(); a.splice(+x.dataset.esquecer,1); setContas(a); renderContas(); return; }
+  const c = e.target.closest("[data-conta]");
+  if (c){ const conta = getContas()[+c.dataset.conta]; if (conta) entrar(conta.email, c); }
+});
 function showLogin(msg){
   $("login").classList.remove("hidden");
   const e = $("lgErr"); if (msg){ e.textContent = msg; e.classList.remove("hidden"); } else e.classList.add("hidden");
-  const last = lsGet("nctbio_ultimo_email"); if (last && !$("lgEmail").value) $("lgEmail").value = last;
-  setTimeout(()=>$("lgEmail").focus(), 50);
+  $("lgEmail").value = "";
+  renderContas();
+  if (!getContas().length) setTimeout(()=>$("lgEmail").focus(), 50);
 }
 function logout(msg){
   const tok = S.sessao && S.sessao.token;
@@ -460,23 +491,27 @@ function logout(msg){
   if (tok && configured && !msg) fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({acao:"sair",token:tok})}).catch(()=>{});
   showLogin(msg);
 }
-$("loginForm").addEventListener("submit", async e=>{
-  e.preventDefault();
-  const email = $("lgEmail").value.trim().toLowerCase();
+async function entrar(email, botao){
+  email = String(email||"").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ showLogin("Digite um e-mail válido."); return; }
   if (!configured){ showLogin("O site ainda não está ligado à planilha (API_URL)."); return; }
-  const b = $("lgBtn"); b.disabled = true; b.textContent = "Entrando…"; $("lgErr").classList.add("hidden");
+  const b = botao || $("lgBtn"); const txt = b.innerHTML;
+  document.querySelectorAll("#login button").forEach(x=>x.disabled=true);
+  if (!botao) b.textContent = "Entrando…"; else b.querySelector("span").textContent = "Entrando…";
+  $("lgErr").classList.add("hidden");
   try {
     const j = await apiPost({acao:"login", email});
     S.sessao = {token:j.token, nome:j.nome, email:j.email};
-    saveSession(S.sessao, $("lgKeep").checked); lsSet("nctbio_ultimo_email", j.email);
+    saveSession(S.sessao, $("lgKeep").checked); lembrarConta(j.nome, j.email);
     $("login").classList.add("hidden"); renderUser(); toast("Bem-vindo(a), "+(j.nome||"").split(" ")[0]+"!");
     loadMonths(true);
   } catch(err){
     showLogin(err.message || "Não foi possível entrar agora. Verifique a conexão.");
   }
-  b.disabled = false; b.textContent = "Entrar";
-});
+  document.querySelectorAll("#login button").forEach(x=>x.disabled=false);
+  b.innerHTML = txt;
+}
+$("loginForm").addEventListener("submit", e=>{ e.preventDefault(); entrar($("lgEmail").value); });
 $("btnSair").onclick = ()=>logout();
 $("btnSync").onclick = ()=>{ loadMonths(true).then(()=>toast("Registros atualizados")); };
 
