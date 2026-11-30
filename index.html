@@ -73,10 +73,22 @@ textarea{width:100%;resize:vertical;min-height:38px}
 .form .lbl{font-size:12px;font-weight:600;color:var(--gray);margin-bottom:3px}
 .form input{width:100%}
 .who{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px}
-.who label{font-weight:700;color:var(--navy);font-size:14px}
 .who .sub{color:var(--gray);font-size:12.5px}
-.who select,.who input{min-width:240px}
-.who.need{border-color:#F1D7A0;background:var(--amber-bg)}
+.who .av{width:38px;height:38px;border-radius:50%;background:var(--teal);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex:none}
+.who .uName{font-weight:700;color:var(--navy);font-size:14.5px}
+.login-bg{position:fixed;inset:0;z-index:70;background:linear-gradient(160deg,#161D47 0%,#3D5A99 100%);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}
+.login{background:#fff;border-radius:18px;max-width:420px;width:100%;padding:28px 26px 20px;box-shadow:0 24px 70px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:10px}
+.login .lg-logos{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.login .lg-logos img:first-child{height:70px}.login .lg-logos img:last-child{height:46px}
+.login h2{margin:4px 0 0;font-size:19px;color:var(--navy);font-weight:800}
+.login .lg-sub{margin:0 0 6px;color:var(--gray);font-size:13.5px}
+.login label{font-size:13px;font-weight:700;color:var(--navy)}
+.login input[type=email]{font-size:16px;padding:11px 12px}
+.login .chk{display:flex;align-items:center;gap:8px;font-weight:500;color:var(--gray)}
+.login .btn.primary{padding:11px;font-size:15px;margin-top:4px}
+.login .lg-foot{margin:6px 0 0;font-size:12px;color:var(--gray);line-height:1.5}
+.login .lg-autor{margin:0;text-align:center;font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:11.5px;color:#9AA0B2}
+.pend{opacity:.65}
 .err{color:var(--red);font-size:12.5px;font-weight:600}
 .ro{background:var(--amber-bg);border:1px solid #F1D7A0;color:var(--amber);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:13.5px;font-weight:500}
 /* month grid */
@@ -157,11 +169,10 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 20px;color:var(--gray);f
 <main>
   <div id="ro" class="ro hidden"></div>
   <div class="who">
-    <label for="resp">Responsável pela verificação</label>
-    <select id="resp"><option value="">Selecione seu nome…</option></select>
-    <input type="text" id="respTxt" class="hidden" placeholder="Digite seu nome completo" maxlength="80">
-    <span class="sub" id="respHint">Seu nome fica salvo neste navegador.</span>
+    <span class="av" id="uAv"></span>
+    <div><div class="uName" id="uName"></div><div class="sub" id="uMail"></div></div>
     <button class="btn small" id="btnSync" style="margin-left:auto" title="Buscar registros novos">↻ Atualizar</button>
+    <button class="btn small" id="btnSair">Sair</button>
   </div>
   <div id="banner" class="banner"><div><div class="big">Carregando…</div><div class="sub">Conectando ao registro compartilhado do laboratório.</div></div></div>
 
@@ -274,6 +285,20 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 20px;color:var(--gray);f
 </main>
 <footer>Laboratório NCTBio · Núcleo de Biologia Celular e Tecidual · Faculdade de Odontologia · Universidade Federal de Pelotas</footer>
 
+<div class="login-bg hidden" id="login">
+  <form class="login" id="loginForm" autocomplete="on">
+    <div class="lg-logos"><img src="img/logo-fo-ufpel.png" alt="FO-UFPel"><img src="img/logo-nctbio.png" alt="NCTBio"></div>
+    <h2>Checklist de Atividades do Laboratório</h2>
+    <p class="lg-sub">Entre com o e-mail cadastrado na equipe do laboratório.</p>
+    <label for="lgEmail">E-mail</label>
+    <input type="email" id="lgEmail" name="email" autocomplete="email" inputmode="email" placeholder="seu.email@ufpel.edu.br" required>
+    <label class="chk"><input type="checkbox" id="lgKeep" checked> Manter conectado neste dispositivo</label>
+    <div class="err hidden" id="lgErr"></div>
+    <button class="btn primary" id="lgBtn" type="submit">Entrar</button>
+    <p class="lg-foot">Não está conseguindo entrar? Peça ao responsável pelo laboratório para incluir seu e-mail na aba <b>Equipe</b> da planilha.</p>
+    <p class="lg-autor">criado por leandro perelló duro</p>
+  </form>
+</div>
 <div class="dlg-bg" id="dlg"><div class="dlg"><h3 id="dlgT"></h3><div class="b" id="dlgB"></div><div class="f"><button class="btn" id="dlgA" style="background:var(--red);border-color:var(--red);color:#fff;margin-right:6px">Limpar</button><button class="btn primary" id="dlgX">Fechar</button></div></div></div>
 <div class="toast" id="toast"></div>
 
@@ -319,30 +344,44 @@ const esc = s => String(s??"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;"
 const $ = id => document.getElementById(id);
 const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const lsSet = (k,v) => { try { localStorage.setItem(k,v); } catch(e){} };
+const lsDel = k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch(e){} };
+const ssGet = k => { try { return sessionStorage.getItem(k); } catch(e){ return null; } };
+const ssSet = (k,v) => { try { sessionStorage.setItem(k,v); } catch(e){} };
+const CACHE_V = "nctbio_v4_";
+function loadSession(){
+  try { const s = lsGet("nctbio_sessao") || ssGet("nctbio_sessao"); return s ? JSON.parse(s) : null; } catch(e){ return null; }
+}
+function saveSession(s, keep){ const v = JSON.stringify(s); if (keep) lsSet("nctbio_sessao", v); else ssSet("nctbio_sessao", v); }
+function cacheGet(m){ try { const v = lsGet(CACHE_V+m); return v ? JSON.parse(v) : null; } catch(e){ return null; } }
+function cachePut(m){ lsSet(CACHE_V+m, JSON.stringify((S.months[m]||[]).filter(r=>!r._pend))); }
+function cacheClear(){ try { Object.keys(localStorage).filter(k=>k.startsWith(CACHE_V)).forEach(k=>localStorage.removeItem(k)); } catch(e){} }
 
 /* ---------- estado ---------- */
 const S = {
   date: todayIso(), mes: todayIso().slice(0,7), hmes: todayIso().slice(0,7), view:"hoje",
   months:{},        // "2026-11" -> array de registros (linhas da planilha)
-  loading:{}, equipe:[], resp: lsGet("nctbio_resp") || "",
+  loading:{}, fresh:{}, sessao: loadSession(),
   drafts:{}, saving:{}, ready:false, error:null,
 };
 const configured = /^https:\/\/script\.google(usercontent)?\.com\//.test(API_URL);
 
 /* ---------- API (Google Apps Script) ---------- */
+function checkResp(j){
+  if (j.ok) return j;
+  if (j.sessao === false){ logout("Sua sessão expirou ou seu e-mail não está mais na equipe. Entre novamente."); }
+  throw new Error(j.erro||"Erro no servidor");
+}
 async function apiGet(params){
+  if (S.sessao) params.token = S.sessao.token;
   const u = API_URL+"?"+new URLSearchParams(params).toString();
   const r = await fetch(u, {method:"GET", redirect:"follow"});
-  const j = await r.json();
-  if (!j.ok) throw new Error(j.erro||"Erro no servidor");
-  return j;
+  return checkResp(await r.json());
 }
 async function apiPost(body){
   // text/plain evita a verificação CORS (preflight) que o Apps Script não suporta
+  if (S.sessao && !body.token) body.token = S.sessao.token;
   const r = await fetch(API_URL, {method:"POST", redirect:"follow", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify(body)});
-  const j = await r.json();
-  if (!j.ok) throw new Error(j.erro||"Erro no servidor");
-  return j;
+  return checkResp(await r.json());
 }
 function neededMonths(){
   const t = todayIso(); const set = new Set([t.slice(0,7), monday(t).slice(0,7)]);
@@ -352,18 +391,25 @@ function neededMonths(){
   return [...set];
 }
 async function loadMonths(force){
-  if (!configured) return;
-  const ms = neededMonths().filter(m => force || !S.months[m]);
+  if (!configured || !S.sessao) return;
+  const needed = neededMonths();
+  // 1) mostra na hora o que já está guardado neste dispositivo
+  let fromCache = false;
+  needed.forEach(m=>{ if (!S.months[m]){ const c = cacheGet(m); if (c){ S.months[m] = c; fromCache = true; } } });
+  if (fromCache){ S.ready = true; rebuild(); renderAll(); }
+  // 2) busca na planilha só o que ainda não foi conferido nesta visita
+  const ms = needed.filter(m => force || !S.fresh[m]);
   if (!ms.length) return;
   ms.forEach(m=>S.loading[m]=true);
   try {
     const j = await apiGet({acao:"dados", meses: ms.join(",")});
-    ms.forEach(m=>{ S.months[m] = []; });
+    ms.forEach(m=>{ S.months[m] = (S.months[m]||[]).filter(r=>r._pend); });
     (j.registros||[]).forEach(r=>{ (S.months[r.mes] ||= []).push(r); });
-    if (j.equipe) { S.equipe = j.equipe; renderEquipe(); }
+    ms.forEach(m=>{ S.fresh[m] = true; cachePut(m); });
+    if (j.usuario){ S.sessao.nome = j.usuario.nome; S.sessao.email = j.usuario.email; renderUser(); }
     S.ready = true; S.error = null;
   } catch(e){
-    S.error = "Não foi possível acessar a planilha agora ("+(e.message||"erro de rede")+").";
+    if (S.sessao) S.error = "Não foi possível acessar a planilha agora ("+(e.message||"erro de rede")+").";
   }
   ms.forEach(m=>delete S.loading[m]);
   rebuild(); renderAll();
@@ -394,18 +440,44 @@ function dialog(title, html, action){ $("dlgT").textContent=title; $("dlgB").inn
 $("dlgX").onclick = ()=>$("dlg").classList.remove("on");
 $("dlg").onclick = e=>{ if(e.target.id==="dlg") $("dlg").classList.remove("on"); };
 
-/* ---------- responsável ---------- */
-function renderEquipe(){
-  const sel = $("resp");
-  if (!S.equipe.length){ sel.classList.add("hidden"); $("respTxt").classList.remove("hidden"); $("respTxt").value = S.resp; return; }
-  sel.classList.remove("hidden"); $("respTxt").classList.add("hidden");
-  const names = [...S.equipe]; if (S.resp && !names.includes(S.resp)) names.push(S.resp);
-  sel.innerHTML = '<option value="">Selecione seu nome…</option>'+names.map(n=>'<option'+(n===S.resp?" selected":"")+'>'+esc(n)+'</option>').join("");
-  markWho();
+/* ---------- login por e-mail ---------- */
+function renderUser(){
+  const s = S.sessao; if (!s) return;
+  $("uName").textContent = s.nome || s.email;
+  $("uMail").textContent = s.email + " · registros saem com este nome";
+  $("uAv").textContent = iniciais(s.nome || s.email);
 }
-function markWho(){ document.querySelector(".who").classList.toggle("need", !S.resp); }
-$("resp").addEventListener("change", e=>{ S.resp = e.target.value; lsSet("nctbio_resp", S.resp); markWho(); });
-$("respTxt").addEventListener("input", e=>{ S.resp = e.target.value.trim(); lsSet("nctbio_resp", S.resp); markWho(); });
+function showLogin(msg){
+  $("login").classList.remove("hidden");
+  const e = $("lgErr"); if (msg){ e.textContent = msg; e.classList.remove("hidden"); } else e.classList.add("hidden");
+  const last = lsGet("nctbio_ultimo_email"); if (last && !$("lgEmail").value) $("lgEmail").value = last;
+  setTimeout(()=>$("lgEmail").focus(), 50);
+}
+function logout(msg){
+  const tok = S.sessao && S.sessao.token;
+  S.sessao = null; lsDel("nctbio_sessao"); cacheClear();
+  S.months = {}; S.fresh = {}; S.ready = false; IDX = {};
+  if (tok && configured && !msg) fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({acao:"sair",token:tok})}).catch(()=>{});
+  showLogin(msg);
+}
+$("loginForm").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const email = $("lgEmail").value.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ showLogin("Digite um e-mail válido."); return; }
+  if (!configured){ showLogin("O site ainda não está ligado à planilha (API_URL)."); return; }
+  const b = $("lgBtn"); b.disabled = true; b.textContent = "Entrando…"; $("lgErr").classList.add("hidden");
+  try {
+    const j = await apiPost({acao:"login", email});
+    S.sessao = {token:j.token, nome:j.nome, email:j.email};
+    saveSession(S.sessao, $("lgKeep").checked); lsSet("nctbio_ultimo_email", j.email);
+    $("login").classList.add("hidden"); renderUser(); toast("Bem-vindo(a), "+(j.nome||"").split(" ")[0]+"!");
+    loadMonths(true);
+  } catch(err){
+    showLogin(err.message || "Não foi possível entrar agora. Verifique a conexão.");
+  }
+  b.disabled = false; b.textContent = "Entrar";
+});
+$("btnSair").onclick = ()=>logout();
 $("btnSync").onclick = ()=>{ loadMonths(true).then(()=>toast("Registros atualizados")); };
 
 /* ---------- navegação ---------- */
@@ -465,7 +537,7 @@ function taskRow(kind,x,per){
   if (r){
     info = '<div class="rec"><span class="st '+r.status+'">'+ST[r.status].s+" "+ST[r.status].t+'</span>'
       +(r.leitura?' · leitura <b>'+esc(r.leitura)+'</b>':'')
-      +' · por <b>'+esc(r.responsavel)+'</b> em '+esc(fmtTs(r.em))
+      +' · por <b>'+esc(r.responsavel)+'</b> '+(r._pend?'<span class="pill">salvando…</span>':'em '+esc(fmtTs(r.em)))
       +(r.obs?'<div style="margin-top:3px;color:var(--gray)">Obs.: '+esc(r.obs)+'</div>':'')
       +'<div style="margin-top:3px;font-size:12px;color:var(--gray)">'
       +(r.alteracoes.length?'Alterado '+r.alteracoes.length+'x · <a href="#" data-cell="'+k+'">ver histórico</a> · ':'')
@@ -514,30 +586,35 @@ document.addEventListener("input", e=>{
 });
 async function save(k){
   const dr = S.drafts[k]; if (!dr || S.saving[k]) return;
-  if (!S.resp){ dr.err = "Selecione seu nome em “Responsável pela verificação” (no topo da página)."; renderHoje(); window.scrollTo({top:0,behavior:"smooth"}); return; }
   if (dr.status==="nc" && !String(dr.obs||"").trim()){ dr.err="Descreva a não conformidade e a providência tomada."; renderHoje(); return; }
   const [tipo, per, tid] = k.split("|");
-  const t = (tipo==="d"?DIARIAS:SEMANAIS).find(x=>x.id===tid);
   const body = {
-    acao:"registrar", tipo, periodo: per, mes: per.slice(0,7), tarefa: tid, numero: t.n, atividade: t.nome,
-    status: dr.status, leitura: String(dr.leitura||"").trim().slice(0,40), obs: String(dr.obs||"").trim().slice(0,1000),
-    responsavel: S.resp.slice(0,80),
+    acao:"registrar", tipo, periodo: per, tarefa: tid, status: dr.status,
+    leitura: String(dr.leitura||"").trim().slice(0,40), obs: String(dr.obs||"").trim().slice(0,1000),
   };
-  S.saving[k] = true; dr.err = null; renderHoje();
+  await sendRecord(k, body, dr, "Verificação registrada");
+}
+/* gravação otimista: aparece na hora e é confirmada pela planilha em segundo plano */
+async function sendRecord(k, body, draft, okMsg){
+  const mes = body.periodo.slice(0,7);
+  const temp = {em:new Date().toISOString(), tipo:body.tipo, periodo:body.periodo, mes, tarefa:body.tarefa, status:body.status,
+    leitura:body.leitura, obs:body.obs, responsavel:(S.sessao&&S.sessao.nome)||"", _pend:true};
+  (S.months[mes] ||= []).push(temp);
+  S.saving[k] = true; delete S.drafts[k]; rebuild(); renderAll();
   try {
     const j = await apiPost(body);
-    const row = j.registro || Object.assign({em:new Date().toISOString()}, body);
-    (S.months[row.mes] ||= []).push(row);
-    rebuild(); delete S.drafts[k]; toast("Verificação registrada na planilha");
+    const arr = S.months[mes]; const i = arr.indexOf(temp); if (i>=0) arr.splice(i,1);
+    arr.push(j.registro); cachePut(mes); toast(okMsg);
   } catch(err){
-    dr.err = "Não foi possível salvar agora ("+(err.message||"erro de rede")+"). Tente novamente.";
+    const arr = S.months[mes]; const i = arr.indexOf(temp); if (i>=0) arr.splice(i,1);
+    if (draft){ draft.err = "Não foi salvo ("+(err.message||"erro de rede")+"). Tente novamente."; S.drafts[k] = draft; }
+    else toast("Não foi possível salvar ("+(err.message||"erro de rede")+")");
   }
-  S.saving[k] = false; renderAll();
+  S.saving[k] = false; rebuild(); renderAll();
 }
 function askClear(k){
   const [tipo, per, tid] = k.split("|"); const r = IDX[k]; if (!r) return;
   const t = (tipo==="d"?DIARIAS:SEMANAIS).find(x=>x.id===tid);
-  if (!S.resp){ toast("Selecione seu nome em “Responsável” antes de limpar"); window.scrollTo({top:0,behavior:"smooth"}); return; }
   dialog("Limpar registro",
     '<p style="margin:0 0 8px"><b>'+esc(t.nome)+'</b><br>'+(tipo==="d"?brY(per):"Semana de "+br(per))+'</p>'
     +'<p style="margin:0 0 8px">Registro atual: <span class="st '+r.status+'">'+ST[r.status].s+' '+ST[r.status].t+'</span>, por '+esc(r.responsavel)+'.</p>'
@@ -546,16 +623,7 @@ function askClear(k){
 }
 async function clearRec(k){
   const [tipo, per, tid] = k.split("|");
-  const t = (tipo==="d"?DIARIAS:SEMANAIS).find(x=>x.id===tid);
-  try {
-    const j = await apiPost({acao:"registrar", tipo, periodo: per, mes: per.slice(0,7), tarefa: tid, numero: t.n, atividade: t.nome,
-      status:"rm", leitura:"", obs:"", responsavel: S.resp.slice(0,80)});
-    const row = j.registro || {em:new Date().toISOString(), tipo, periodo:per, mes:per.slice(0,7), tarefa:tid, status:"rm", leitura:"", obs:"", responsavel:S.resp};
-    (S.months[row.mes] ||= []).push(row);
-    delete S.drafts[k]; rebuild(); renderAll(); toast("Registro limpo – atividade voltou a ficar pendente");
-  } catch(err){
-    toast("Não foi possível limpar ("+(err.message||"erro de rede")+")");
-  }
+  await sendRecord(k, {acao:"registrar", tipo, periodo: per, tarefa: tid, status:"rm", leitura:"", obs:""}, null, "Registro limpo – atividade voltou a ficar pendente");
 }
 function recHtml(r){
   return '<div><b>Situação:</b> <span class="st '+r.status+'">'+ST[r.status].s+' '+ST[r.status].t+'</span></div>'
@@ -704,7 +772,7 @@ function renderAll(){
 }
 
 /* ---------- início ---------- */
-renderEquipe();
+if (S.sessao){ renderUser(); } else { showLogin(); }
 route();
 updateGcal();
 // atualiza sozinho a cada 2 minutos e ao voltar para a aba
