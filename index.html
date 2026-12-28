@@ -45,6 +45,11 @@ textarea{width:100%;resize:vertical;min-height:38px}
 .btn:hover{background:var(--sky)}
 .btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
 .btn.primary:hover{background:var(--navy2)}
+.btn.danger{background:var(--red);border-color:var(--red);color:#fff}
+.btn.danger:hover{background:#8E1D17;border-color:#8E1D17}
+.dlg .f{display:flex;justify-content:flex-end;gap:8px}
+.dlg .f .btn{padding:9px 18px;font-size:14px}
+.dlg .f .btn:not(.primary):not(.danger){border-color:#B9C1D3;color:var(--navy);background:#fff}
 .btn.small{padding:4px 10px;font-size:13px}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 .grid2{display:grid;grid-template-columns:1fr;gap:18px}
@@ -114,7 +119,16 @@ table.m td button{width:100%;height:100%;border:none;background:transparent;curs
 table.m td.c-ok{background:var(--teal-bg)} table.m td.c-ok button{color:var(--teal)}
 table.m td.c-nc{background:var(--red-bg)} table.m td.c-nc button{color:var(--red)}
 table.m td.c-na button{color:#7D8496}
+table.m th.dia{cursor:pointer}
+table.m th.dia:hover{outline:2px solid #7E57C2;outline-offset:-2px}
+table.m td.fer button{color:#5E35B1;font-size:11px}
 table.m th.fer,table.m td.fer{background:#EDE7F6;color:#5E35B1;font-weight:700;font-size:11px}
+.ev{display:inline-block;border:1px solid var(--line);border-radius:8px;margin:2px;overflow:hidden}
+.ev button{border:none;background:transparent;cursor:pointer;font-weight:800;padding:4px 10px;font-size:13px}
+.ev.c-ok{background:var(--teal-bg)}.ev.c-ok button{color:var(--teal)}
+.ev.c-nc{background:var(--red-bg)}.ev.c-nc button{color:var(--red)}
+.ev.c-na button{color:#7D8496}
+.ev .ini{display:block;font-size:10px;font-weight:600;color:var(--gray)}
 .ext{padding:12px 18px;border-bottom:1px solid var(--line);font-size:13.5px}
 .ext:last-child{border-bottom:none}
 .ext .when{font-weight:700;color:var(--navy);margin-right:8px}
@@ -240,7 +254,7 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 20px;color:var(--gray);f
         <span><i class="sw" style="background:var(--red-bg)"></i>✗ Não conforme</span>
         <span><i class="sw"></i>— Não aplicável</span>
         <span><i class="sw" style="background:repeating-linear-gradient(45deg,#fff,#fff 3px,#FFF4DC 3px,#FFF4DC 6px)"></i>Dia útil sem registro</span>
-        <span><i class="sw" style="background:#EDE7F6"></i>F = feriado · PF = ponto facultativo</span>
+        <span><i class="sw" style="background:#EDE7F6"></i>F = feriado · PF = ponto facultativo (clique no número do dia para marcar ou desmarcar)</span>
         <span>• = há observação · iniciais = responsável · clique numa célula para ver detalhes</span>
       </div>
     </div>
@@ -249,8 +263,8 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 20px;color:var(--gray);f
       <div class="mtable-wrap"><table class="m" id="gridS"></table></div>
     </div>
     <div class="card" style="margin-top:18px">
-      <h2>Tarefas eventuais, feriados e pontos facultativos do mês</h2>
-      <div id="mExtra"></div>
+      <h2>Tarefas eventuais <span class="count">sem dia fixo</span></h2>
+      <div class="mtable-wrap"><table class="m" id="gridE"></table></div>
     </div>
   </section>
 
@@ -333,7 +347,7 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 20px;color:var(--gray);f
     <p class="lg-autor">criado por leandro perelló duro</p>
   </form>
 </div>
-<div class="dlg-bg" id="dlg"><div class="dlg"><h3 id="dlgT"></h3><div class="b" id="dlgB"></div><div class="f"><button class="btn" id="dlgA" style="background:var(--red);border-color:var(--red);color:#fff;margin-right:6px">Limpar</button><button class="btn primary" id="dlgX">Fechar</button></div></div></div>
+<div class="dlg-bg" id="dlg"><div class="dlg"><h3 id="dlgT"></h3><div class="b" id="dlgB"></div><div class="f"><button class="btn" id="dlgX">Fechar</button><button class="btn danger hidden" id="dlgA">Limpar</button></div></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -481,7 +495,18 @@ function recsOfMonth(m){
 /* ---------- UI helpers ---------- */
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),2400); }
 function setBanner(kind,big,sub){ const b=$("banner"); b.className="banner"+(kind?" "+kind:""); b.innerHTML='<div><div class="big"></div><div class="sub"></div></div>'; b.querySelector(".big").textContent=big; b.querySelector(".sub").textContent=sub||""; }
-function dialog(title, html, action){ $("dlgT").textContent=title; $("dlgB").innerHTML=html; const a=$("dlgA"); a.style.background=""; a.style.borderColor=""; if(action){ a.textContent=action.label; a.onclick=()=>{ $("dlg").classList.remove("on"); action.fn(); }; a.classList.remove("hidden"); $("dlgX").textContent="Cancelar"; } else { a.classList.add("hidden"); $("dlgX").textContent="Fechar"; } $("dlg").classList.add("on"); }
+function dialog(title, html, action){
+  $("dlgT").textContent=title; $("dlgB").innerHTML=html;
+  const a=$("dlgA"), x=$("dlgX");
+  if(action){
+    a.textContent=action.label; a.className="btn "+(action.kind==="primary"?"primary":"danger");
+    a.onclick=()=>{ $("dlg").classList.remove("on"); action.fn(); };
+    x.textContent="Cancelar"; x.className="btn";
+  } else {
+    a.className="btn hidden"; x.textContent="Fechar"; x.className="btn primary";
+  }
+  $("dlg").classList.add("on");
+}
 $("dlgX").onclick = ()=>$("dlg").classList.remove("on");
 $("dlg").onclick = e=>{ if(e.target.id==="dlg") $("dlg").classList.remove("on"); };
 
@@ -598,7 +623,7 @@ function renderHoje(){
   $("listE").innerHTML = EVENTUAIS.map(x=>taskRow("e",x,S.date)).join("");
   const fe = diaEsp(S.date);
   $("ferInfo").classList.toggle("hidden", !fe);
-  if (fe) $("ferInfo").innerHTML = esc(ST[fe.status].t+(fe.obs?": "+fe.obs:""))+' · <a href="#" data-clear="'+key("f",S.date,"dia")+'" style="color:var(--amber)">desmarcar</a>';
+  if (fe) $("ferInfo").innerHTML = esc(ST[fe.status].t+(fe.obs?": "+fe.obs:""))+' · <a href="#" data-dia="'+S.date+'" style="color:var(--amber)">alterar</a>';
   $("btnFer").classList.toggle("hidden", !!fe || !configured);
   $("cntD").textContent = DIARIAS.filter(x=>rec("d",S.date,x.id)).length+"/"+DIARIAS.length;
   $("cntS").textContent = SEMANAIS.filter(x=>rec("s",mon,x.id)).length+"/"+SEMANAIS.length;
@@ -666,6 +691,8 @@ document.addEventListener("click", e=>{
   if (c){ delete S.drafts[c.dataset.cancel]; renderHoje(); return; }
   const sv = e.target.closest("[data-save]");
   if (sv){ save(sv.dataset.save); return; }
+  const dd = e.target.closest("[data-dia]");
+  if (dd){ e.preventDefault(); if (configured) askFeriado(dd.dataset.dia); return; }
   const cl = e.target.closest("[data-clear]");
   if (cl){ e.preventDefault(); askClear(cl.dataset.clear); return; }
   const cell = e.target.closest("[data-cell]");
@@ -713,20 +740,29 @@ function askClear(k){
     +'<p style="margin:0;color:var(--gray);font-size:13px">'+(tipo==="f"?'O dia volta a ser um <b>dia útil normal</b>.':tipo==="e"?'A realização deixa de contar.':'A atividade volta a aparecer como <b>pendente</b>.')+' Na planilha, o registro antigo continua guardado, e uma linha nova indica quem limpou e quando.</p>',
     {label:"Limpar registro", fn:()=>clearRec(k)});
 }
-function askFeriado(){
-  const d = S.date;
-  dialog("Marcar "+brY(d),
+function askFeriado(d){
+  d = d || S.date;
+  const fe = diaEsp(d), k = key("f",d,"dia");
+  const nomeDia = DOW[parse(d).getDay()]+", "+brY(d);
+  if (fe){
+    dialog(ST[fe.status].t+" · "+brY(d),
+      '<p style="margin:0 0 8px"><b>'+esc(nomeDia)+'</b> está marcado como <b style="color:#5E35B1">'+esc(ST[fe.status].t.toLowerCase())+'</b>'+(fe.obs?' ('+esc(fe.obs)+')':'')+', por '+esc(fe.responsavel)+'.</p>'
+      +'<p style="margin:0;color:var(--gray);font-size:13px">Ao desmarcar, o dia volta a ser um dia útil normal e as verificações diárias voltam a ficar pendentes.</p>',
+      {label:"Desmarcar dia", kind:"danger", fn:()=>sendRecord(k, {acao:"registrar", tipo:"f", periodo:d, tarefa:"dia", status:"rm", leitura:"", obs:""}, null, "Dia desmarcado")});
+    return;
+  }
+  dialog("Marcar "+nomeDia,
     '<p style="margin:0 0 6px">Neste dia as verificações diárias não ficam pendentes e o lembrete por e-mail não é enviado.</p>'
     +'<div class="fer-opt"><label><input type="radio" name="ferTipo" value="fe" checked> Feriado</label><label><input type="radio" name="ferTipo" value="pf"> Ponto facultativo</label></div>'
     +'<div class="lbl" style="font-size:12px;font-weight:600;color:var(--gray);margin-bottom:3px">Descrição (opcional)</div><input type="text" id="ferDesc" maxlength="80" placeholder="ex.: Natal, recesso">',
-    {label:"Marcar dia", fn:()=>{
+    {label:"Marcar dia", kind:"primary", fn:()=>{
       const st = (document.querySelector('input[name="ferTipo"]:checked')||{}).value || "fe";
       const obs = ($("ferDesc").value||"").trim().slice(0,80);
-      sendRecord(key("f",d,"dia"), {acao:"registrar", tipo:"f", periodo:d, tarefa:"dia", status:st, leitura:"", obs}, null, "Dia marcado como "+ST[st].t.toLowerCase());
+      sendRecord(k, {acao:"registrar", tipo:"f", periodo:d, tarefa:"dia", status:st, leitura:"", obs}, null, "Dia marcado como "+ST[st].t.toLowerCase());
     }});
-  const a = $("dlgA"); a.style.background = "var(--navy)"; a.style.borderColor = "var(--navy)";
 }
-$("btnFer").onclick = askFeriado;
+$("btnFer").onclick = ()=>askFeriado(S.date);
+
 async function clearRec(k){
   const [tipo, per, tid] = k.split("|");
   await sendRecord(k, {acao:"registrar", tipo, periodo: per, tarefa: tid, status:"rm", leitura:"", obs:""}, null, "Registro limpo – atividade voltou a ficar pendente");
@@ -757,13 +793,13 @@ function renderMensal(){
   const [y,mo] = S.mes.split("-").map(Number);
   $("mTitleD").textContent = MES[mo-1]+" / "+y + (S.loading[S.mes]?" · carregando…":"");
   const days = monthDays(S.mes), t = todayIso(), loaded = !!S.months[S.mes];
-  let h = '<tr><th class="act">Nº · Verificação / Atividade</th>'+days.map(d=>{ const we=!isWeekday(d); const fe = diaEsp(d); return '<th class="'+(d===t?"today":fe?"fer":we?"we":"")+'" title="'+esc(DOW[parse(d).getDay()]+(fe?" · "+ST[fe.status].t+(fe.obs?": "+fe.obs:""):""))+'">'+Number(d.slice(8))+'<br><span style="font-weight:500;font-size:10px">'+DOW[parse(d).getDay()].slice(0,3)+'</span></th>'; }).join("")+'</tr>';
+  let h = '<tr><th class="act">Nº · Verificação / Atividade</th>'+days.map(d=>{ const we=!isWeekday(d); const fe = diaEsp(d); return '<th class="dia '+(d===t?"today":fe?"fer":we?"we":"")+'" data-dia="'+d+'" title="'+esc(DOW[parse(d).getDay()]+(fe?" · "+ST[fe.status].t+(fe.obs?": "+fe.obs:"")+" · clique para alterar":" · clique para marcar feriado ou ponto facultativo"))+'">'+Number(d.slice(8))+'<br><span style="font-weight:500;font-size:10px">'+DOW[parse(d).getDay()].slice(0,3)+'</span></th>'; }).join("")+'</tr>';
   DIARIAS.forEach(x=>{
     h += '<tr><td class="act">'+x.n+'. '+esc(x.nome)+'</td>';
     days.forEach(d=>{
       const k = key("d",d,x.id), r = IDX[k];
       if (r) h += '<td class="c-'+r.status+'"><button data-cell="'+k+'" title="'+esc(ST[r.status].t+" · "+r.responsavel+(r.leitura?" · "+r.leitura:"")+(r.obs?" · "+r.obs:""))+'">'+ST[r.status].s+(r.obs?"•":"")+'<span class="ini">'+esc(iniciais(r.responsavel))+'</span></button></td>';
-      else if (diaEsp(d)) h += '<td class="fer" title="'+esc(ST[diaEsp(d).status].t)+'">'+ST[diaEsp(d).status].s+'</td>';
+      else if (diaEsp(d)) h += '<td class="fer"><button data-dia="'+d+'" title="'+esc(ST[diaEsp(d).status].t+(diaEsp(d).obs?": "+diaEsp(d).obs:"")+" · clique para alterar")+'">'+ST[diaEsp(d).status].s+'</button></td>';
       else if (!isWeekday(d)) h += '<td class="we"></td>';
       else if (loaded && d<t) h += '<td class="miss" title="Dia útil sem registro"></td>';
       else h += '<td></td>';
@@ -784,11 +820,17 @@ function renderMensal(){
     s += '</tr>';
   });
   $("gridS").innerHTML = s;
-  const ext = recsOfMonth(S.mes).filter(r=>r.tipo==="e"||r.tipo==="f").sort((a,b)=>a.periodo.localeCompare(b.periodo));
-  $("mExtra").innerHTML = ext.length ? ext.map(r=>{ const tt = tarefaDe(r.tipo,r.tarefa); const k = key(r.tipo,r.periodo,r.tarefa);
-    return '<div class="ext"><span class="when">'+brY(r.periodo)+'</span>'+(r.tipo==="f" ? '<b style="color:#5E35B1">'+ST[r.status].t+'</b>'+(r.obs?' – '+esc(r.obs):'') : esc(tt.nome)+' · <span class="st '+r.status+'">'+ST[r.status].s+' '+ST[r.status].t+'</span>'+(r.obs?' – '+esc(r.obs):''))
-      +' · <span style="color:var(--gray)">'+esc(r.responsavel)+'</span> · <a href="#" data-cell="'+k+'">detalhes</a></div>'; }).join("")
-    : '<div class="empty">Nada registrado neste mês.</div>';
+  let e = '<tr><th class="act">Nº · Atividade</th><th>Frequência</th><th>Realizações neste mês</th><th>Última realização</th></tr>';
+  EVENTUAIS.forEach(x=>{
+    const doMes = recsOfMonth(S.mes).filter(r=>r.tipo==="e" && r.tarefa===x.id).sort((a,b)=>a.periodo.localeCompare(b.periodo));
+    const ult = ultimaEventual(x.id);
+    e += '<tr><td class="act">'+x.n+'. '+esc(x.nome)+'</td><td style="padding:4px 10px;font-size:12px">'+esc(x.freq)+'</td>'
+      + '<td style="padding:6px;text-align:left">'+(doMes.length ? doMes.map(r=>{ const k = key("e",r.periodo,r.tarefa);
+          return '<span class="ev c-'+r.status+'"><button data-cell="'+k+'" title="'+esc(ST[r.status].t+" · "+r.responsavel+(r.obs?" · "+r.obs:""))+'">'+ST[r.status].s+' '+br(r.periodo)+(r.obs?"•":"")+'<span class="ini">'+esc(r.responsavel)+'</span></button></span>'; }).join("")
+        : '<span style="color:var(--gray);font-size:12px;padding:0 6px">nenhuma</span>')+'</td>'
+      + '<td style="padding:4px 10px;font-size:12.5px">'+(ult ? '<b>'+brY(ult.periodo)+'</b><br><span style="color:var(--gray)">'+esc(ult.responsavel)+' · '+esc(tempoDesde(ult.periodo))+'</span>' : '<span class="pill amber">nunca registrada</span>')+'</td></tr>';
+  });
+  $("gridE").innerHTML = e;
 }
 
 /* ---------- histórico (todas as linhas, inclusive correções) ---------- */
