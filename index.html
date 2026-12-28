@@ -114,6 +114,14 @@ table.m td button{width:100%;height:100%;border:none;background:transparent;curs
 table.m td.c-ok{background:var(--teal-bg)} table.m td.c-ok button{color:var(--teal)}
 table.m td.c-nc{background:var(--red-bg)} table.m td.c-nc button{color:var(--red)}
 table.m td.c-na button{color:#7D8496}
+table.m th.fer,table.m td.fer{background:#EDE7F6;color:#5E35B1;font-weight:700;font-size:11px}
+.ext{padding:12px 18px;border-bottom:1px solid var(--line);font-size:13.5px}
+.ext:last-child{border-bottom:none}
+.ext .when{font-weight:700;color:var(--navy);margin-right:8px}
+.fer-opt{display:flex;gap:10px;margin:6px 0 12px}
+.fer-opt label{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer;display:flex;gap:8px;align-items:center;font-weight:600}
+.fer-opt input{accent-color:var(--navy)}
+.dlg input[type=text]{width:100%}
 table.m td.miss{background:repeating-linear-gradient(45deg,#fff,#fff 4px,#FFF4DC 4px,#FFF4DC 8px)}
 table.m td .ini{display:block;font-size:10px;font-weight:600;color:var(--gray)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--gray);padding:10px 18px;border-top:1px solid var(--line)}
@@ -193,6 +201,8 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 20px;color:var(--gray);f
       <input type="date" id="dSel">
       <button class="btn small" id="btnHoje">Hoje</button>
       <span id="dInfo" class="pill"></span>
+      <span id="ferInfo" class="pill amber hidden"></span>
+      <button class="btn small" id="btnFer">Marcar feriado / ponto facultativo</button>
     </div>
     <div class="grid2">
       <div class="card">
@@ -205,6 +215,11 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 20px;color:var(--gray);f
         <div class="note" id="semInfo"></div>
         <div id="listS"></div>
       </div>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <h2>Tarefas eventuais <span class="count">sem dia fixo</span></h2>
+      <div class="note">Feitas de 1 a 2 vezes ao ano ou quando necessário. Não geram pendência nem lembrete. Registre na data em que foram feitas.</div>
+      <div id="listE"></div>
     </div>
   </section>
 
@@ -225,12 +240,17 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 20px;color:var(--gray);f
         <span><i class="sw" style="background:var(--red-bg)"></i>✗ Não conforme</span>
         <span><i class="sw"></i>— Não aplicável</span>
         <span><i class="sw" style="background:repeating-linear-gradient(45deg,#fff,#fff 3px,#FFF4DC 3px,#FFF4DC 6px)"></i>Dia útil sem registro</span>
+        <span><i class="sw" style="background:#EDE7F6"></i>F = feriado · PF = ponto facultativo</span>
         <span>• = há observação · iniciais = responsável · clique numa célula para ver detalhes</span>
       </div>
     </div>
     <div class="card">
       <h2>Controle semanal de equipamentos e atividades</h2>
       <div class="mtable-wrap"><table class="m" id="gridS"></table></div>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <h2>Tarefas eventuais, feriados e pontos facultativos do mês</h2>
+      <div id="mExtra"></div>
     </div>
   </section>
 
@@ -339,7 +359,17 @@ const SEMANAIS = [
   {id:"s4", n:4, nome:"Pedido ao almoxarifado", dia:"Terça-feira", wd:2},
   {id:"s5", n:5, nome:"Descarte do resíduo de cultivo do sugador", dia:"Último dia da semana", wd:5},
 ];
-const ST = {ok:{s:"✓",t:"Conforme"}, nc:{s:"✗",t:"Não conforme"}, na:{s:"—",t:"Não aplicável"}, rm:{s:"↺",t:"Registro limpo (voltou a pendente)"}};
+const EVENTUAIS = [
+  {id:"e1", n:1, nome:"Higienização e desinfecção da incubadora de células", freq:"1 a 2 vezes ao ano ou quando necessário"},
+];
+const DIA_ESP = [{id:"dia", n:"–", nome:"Feriado / ponto facultativo"}];
+const LISTA = {d:DIARIAS, s:SEMANAIS, e:EVENTUAIS, f:DIA_ESP};
+const TIPO_TXT = {d:"Diária", s:"Semanal", e:"Eventual", f:"Feriado / ponto"};
+const tarefaDe = (tipo,id) => (LISTA[tipo]||[]).find(x=>x.id===id);
+const perTxt = (tipo,per) => tipo==="s" ? "Semana de "+br(per)+"–"+br(addDays(per,4)) : brY(per);
+const ST = {ok:{s:"✓",t:"Conforme"}, nc:{s:"✗",t:"Não conforme"}, na:{s:"—",t:"Não aplicável"}, rm:{s:"↺",t:"Registro limpo (voltou a pendente)"},
+  fe:{s:"F",t:"Feriado"}, pf:{s:"PF",t:"Ponto facultativo"}};
+const diaEsp = d => IDX[key("f",d,"dia")];   // feriado/ponto facultativo marcado nesse dia
 const DOW = ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
 const MES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 
@@ -374,7 +404,7 @@ function cacheClear(){ try { Object.keys(localStorage).filter(k=>k.startsWith(CA
 const S = {
   date: todayIso(), mes: todayIso().slice(0,7), hmes: todayIso().slice(0,7), view:"hoje",
   months:{},        // "2026-11" -> array de registros (linhas da planilha)
-  loading:{}, fresh:{}, sessao: loadSession(),
+  loading:{}, fresh:{}, sessao: loadSession(), eventuais: (()=>{ try { return JSON.parse(lsGet("nctbio_v5_eventuais")||"[]"); } catch(e){ return []; } })(),
   drafts:{}, saving:{}, ready:false, error:null,
 };
 const configured = /^https:\/\/script\.google(usercontent)?\.com\//.test(API_URL);
@@ -420,6 +450,7 @@ async function loadMonths(force){
     ms.forEach(m=>{ S.months[m] = (S.months[m]||[]).filter(r=>r._pend); });
     (j.registros||[]).forEach(r=>{ (S.months[r.mes] ||= []).push(r); });
     ms.forEach(m=>{ S.fresh[m] = true; cachePut(m); });
+    if (j.eventuais){ S.eventuais = j.eventuais; lsSet("nctbio_v5_eventuais", JSON.stringify(j.eventuais)); }
     if (j.usuario){ S.sessao.nome = j.usuario.nome; S.sessao.email = j.usuario.email; renderUser(); }
     S.ready = true; S.error = null;
   } catch(e){
@@ -450,7 +481,7 @@ function recsOfMonth(m){
 /* ---------- UI helpers ---------- */
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),2400); }
 function setBanner(kind,big,sub){ const b=$("banner"); b.className="banner"+(kind?" "+kind:""); b.innerHTML='<div><div class="big"></div><div class="sub"></div></div>'; b.querySelector(".big").textContent=big; b.querySelector(".sub").textContent=sub||""; }
-function dialog(title, html, action){ $("dlgT").textContent=title; $("dlgB").innerHTML=html; const a=$("dlgA"); if(action){ a.textContent=action.label; a.onclick=()=>{ $("dlg").classList.remove("on"); action.fn(); }; a.classList.remove("hidden"); $("dlgX").textContent="Cancelar"; } else { a.classList.add("hidden"); $("dlgX").textContent="Fechar"; } $("dlg").classList.add("on"); }
+function dialog(title, html, action){ $("dlgT").textContent=title; $("dlgB").innerHTML=html; const a=$("dlgA"); a.style.background=""; a.style.borderColor=""; if(action){ a.textContent=action.label; a.onclick=()=>{ $("dlg").classList.remove("on"); action.fn(); }; a.classList.remove("hidden"); $("dlgX").textContent="Cancelar"; } else { a.classList.add("hidden"); $("dlgX").textContent="Fechar"; } $("dlg").classList.add("on"); }
 $("dlgX").onclick = ()=>$("dlg").classList.remove("on");
 $("dlg").onclick = e=>{ if(e.target.id==="dlg") $("dlg").classList.remove("on"); };
 
@@ -534,6 +565,11 @@ function renderBanner(){
   const pendD = DIARIAS.filter(x=>!rec("d",t,x.id));
   const pendS = SEMANAIS.filter(x=>!rec("s",mon,x.id));
   const lbl = DOW[w].charAt(0).toUpperCase()+DOW[w].slice(1)+", "+brY(t);
+  const fe = diaEsp(t);
+  if (fe && w>=1 && w<=5){
+    setBanner("", lbl+" · "+ST[fe.status].t+(fe.obs?" ("+fe.obs+")":""), "Hoje não há verificações diárias obrigatórias e o lembrete por e-mail não é enviado."+(pendS.length?" "+pendS.length+" atividade(s) semanal(is) ainda pendente(s) nesta semana.":""));
+    return;
+  }
   if (w===0||w===6){
     setBanner("", lbl+" · fim de semana", pendS.length ? pendS.length+" atividade(s) semanal(is) ficaram sem registro nesta semana." : "Todas as atividades semanais foram registradas nesta semana.");
     return;
@@ -559,14 +595,34 @@ function renderHoje(){
   $("semInfo").textContent = "Semana de "+br(mon)+" a "+br(addDays(mon,4))+". Cada atividade uma vez por semana, no dia previsto.";
   $("listD").innerHTML = DIARIAS.map(x=>taskRow("d",x,S.date)).join("");
   $("listS").innerHTML = SEMANAIS.map(x=>taskRow("s",x,mon)).join("");
+  $("listE").innerHTML = EVENTUAIS.map(x=>taskRow("e",x,S.date)).join("");
+  const fe = diaEsp(S.date);
+  $("ferInfo").classList.toggle("hidden", !fe);
+  if (fe) $("ferInfo").innerHTML = esc(ST[fe.status].t+(fe.obs?": "+fe.obs:""))+' · <a href="#" data-clear="'+key("f",S.date,"dia")+'" style="color:var(--amber)">desmarcar</a>';
+  $("btnFer").classList.toggle("hidden", !!fe || !configured);
   $("cntD").textContent = DIARIAS.filter(x=>rec("d",S.date,x.id)).length+"/"+DIARIAS.length;
   $("cntS").textContent = SEMANAIS.filter(x=>rec("s",mon,x.id)).length+"/"+SEMANAIS.length;
+}
+function ultimaEventual(id){
+  const porDia = {};
+  S.eventuais.slice().sort((a,b)=>String(a.em).localeCompare(String(b.em))).forEach(r=>{ if (r.tarefa===id) porDia[r.periodo] = r; });
+  return Object.values(porDia).filter(r=>r.status==="ok"||r.status==="nc").sort((a,b)=>b.periodo.localeCompare(a.periodo))[0] || null;
+}
+function tempoDesde(d){
+  const dias = Math.round((parse(todayIso()) - parse(d))/86400000);
+  if (dias < 1) return "hoje"; if (dias < 31) return "há "+dias+" dia(s)";
+  const m = Math.floor(dias/30.44); return "há "+(m < 12 ? m+" mês(es)" : (Math.floor(m/12)+" ano(s)"+(m%12?" e "+(m%12)+" mês(es)":"")));
 }
 function taskRow(kind,x,per){
   const k = key(kind,per,x.id), r = IDX[k], dr = S.drafts[k];
   const cls = r ? (r.status==="ok"?"done":r.status==="nc"?"nc":"na") : "";
   let meta = "";
   if (kind==="s"){ const today = x.wd && parse(S.date).getDay()===x.wd; meta += '<span class="pill'+(today?" amber":"")+'">'+esc(x.dia)+(today?" · hoje":"")+'</span>'; }
+  if (kind==="e"){
+    meta += '<span class="pill">'+esc(x.freq)+'</span>';
+    const ult = ultimaEventual(x.id);
+    meta += ult ? '<span class="pill teal">última: '+brY(ult.periodo)+' · '+esc(ult.responsavel)+' · '+esc(tempoDesde(ult.periodo))+'</span>' : '<span class="pill amber">nenhuma realização registrada</span>';
+  }
   if (kind==="d" && x.un!==null) meta += '<span class="pill">registrar leitura'+(x.un?" ("+esc(x.un)+")":"")+'</span>';
   let info = "";
   if (r){
@@ -640,6 +696,7 @@ async function sendRecord(k, body, draft, okMsg){
     const j = await apiPost(body);
     const arr = S.months[mes]; const i = arr.indexOf(temp); if (i>=0) arr.splice(i,1);
     arr.push(j.registro); cachePut(mes); toast(okMsg);
+    if (body.tipo==="e"){ S.eventuais.push(j.registro); lsSet("nctbio_v5_eventuais", JSON.stringify(S.eventuais)); }
   } catch(err){
     const arr = S.months[mes]; const i = arr.indexOf(temp); if (i>=0) arr.splice(i,1);
     if (draft){ draft.err = "Não foi salvo ("+(err.message||"erro de rede")+"). Tente novamente."; S.drafts[k] = draft; }
@@ -649,13 +706,27 @@ async function sendRecord(k, body, draft, okMsg){
 }
 function askClear(k){
   const [tipo, per, tid] = k.split("|"); const r = IDX[k]; if (!r) return;
-  const t = (tipo==="d"?DIARIAS:SEMANAIS).find(x=>x.id===tid);
+  const t = tarefaDe(tipo,tid);
   dialog("Limpar registro",
-    '<p style="margin:0 0 8px"><b>'+esc(t.nome)+'</b><br>'+(tipo==="d"?brY(per):"Semana de "+br(per))+'</p>'
+    '<p style="margin:0 0 8px"><b>'+esc(t.nome)+'</b><br>'+perTxt(tipo,per)+'</p>'
     +'<p style="margin:0 0 8px">Registro atual: <span class="st '+r.status+'">'+ST[r.status].s+' '+ST[r.status].t+'</span>, por '+esc(r.responsavel)+'.</p>'
-    +'<p style="margin:0;color:var(--gray);font-size:13px">A atividade volta a aparecer como <b>pendente</b>. Na planilha, o registro antigo continua guardado, e uma linha nova indica quem limpou e quando.</p>',
+    +'<p style="margin:0;color:var(--gray);font-size:13px">'+(tipo==="f"?'O dia volta a ser um <b>dia útil normal</b>.':tipo==="e"?'A realização deixa de contar.':'A atividade volta a aparecer como <b>pendente</b>.')+' Na planilha, o registro antigo continua guardado, e uma linha nova indica quem limpou e quando.</p>',
     {label:"Limpar registro", fn:()=>clearRec(k)});
 }
+function askFeriado(){
+  const d = S.date;
+  dialog("Marcar "+brY(d),
+    '<p style="margin:0 0 6px">Neste dia as verificações diárias não ficam pendentes e o lembrete por e-mail não é enviado.</p>'
+    +'<div class="fer-opt"><label><input type="radio" name="ferTipo" value="fe" checked> Feriado</label><label><input type="radio" name="ferTipo" value="pf"> Ponto facultativo</label></div>'
+    +'<div class="lbl" style="font-size:12px;font-weight:600;color:var(--gray);margin-bottom:3px">Descrição (opcional)</div><input type="text" id="ferDesc" maxlength="80" placeholder="ex.: Natal, recesso">',
+    {label:"Marcar dia", fn:()=>{
+      const st = (document.querySelector('input[name="ferTipo"]:checked')||{}).value || "fe";
+      const obs = ($("ferDesc").value||"").trim().slice(0,80);
+      sendRecord(key("f",d,"dia"), {acao:"registrar", tipo:"f", periodo:d, tarefa:"dia", status:st, leitura:"", obs}, null, "Dia marcado como "+ST[st].t.toLowerCase());
+    }});
+  const a = $("dlgA"); a.style.background = "var(--navy)"; a.style.borderColor = "var(--navy)";
+}
+$("btnFer").onclick = askFeriado;
 async function clearRec(k){
   const [tipo, per, tid] = k.split("|");
   await sendRecord(k, {acao:"registrar", tipo, periodo: per, tarefa: tid, status:"rm", leitura:"", obs:""}, null, "Registro limpo – atividade voltou a ficar pendente");
@@ -669,8 +740,8 @@ function recHtml(r){
 }
 function showCell(k){
   const [tipo, per, tid] = k.split("|"); const r = IDX[k];
-  const t = (tipo==="d"?DIARIAS:SEMANAIS).find(x=>x.id===tid);
-  const titulo = t.nome+" · "+(tipo==="d" ? brY(per) : "semana de "+br(per));
+  const t = tarefaDe(tipo,tid);
+  const titulo = t.nome+" · "+perTxt(tipo,per);
   if (!r){ dialog(titulo,'<p style="margin:0;color:var(--gray)">Sem registro.</p>'); return; }
   let h = recHtml(r);
   if (r.alteracoes.length) h += '<hr style="border:none;border-top:1px solid var(--line)"><div style="font-size:13px"><b>Registros anteriores</b>'+r.alteracoes.slice().reverse().map(a=>'<div style="margin-top:6px">'+ST[a.status].s+' '+ST[a.status].t+(a.leitura?' · '+esc(a.leitura):'')+' · '+esc(a.responsavel)+' · '+esc(fmtTs(a.em))+(a.obs?'<br><span style="color:var(--gray)">'+esc(a.obs)+'</span>':'')+'</div>').join("")+'</div>';
@@ -686,12 +757,13 @@ function renderMensal(){
   const [y,mo] = S.mes.split("-").map(Number);
   $("mTitleD").textContent = MES[mo-1]+" / "+y + (S.loading[S.mes]?" · carregando…":"");
   const days = monthDays(S.mes), t = todayIso(), loaded = !!S.months[S.mes];
-  let h = '<tr><th class="act">Nº · Verificação / Atividade</th>'+days.map(d=>{ const we=!isWeekday(d); return '<th class="'+(d===t?"today":we?"we":"")+'" title="'+DOW[parse(d).getDay()]+'">'+Number(d.slice(8))+'<br><span style="font-weight:500;font-size:10px">'+DOW[parse(d).getDay()].slice(0,3)+'</span></th>'; }).join("")+'</tr>';
+  let h = '<tr><th class="act">Nº · Verificação / Atividade</th>'+days.map(d=>{ const we=!isWeekday(d); const fe = diaEsp(d); return '<th class="'+(d===t?"today":fe?"fer":we?"we":"")+'" title="'+esc(DOW[parse(d).getDay()]+(fe?" · "+ST[fe.status].t+(fe.obs?": "+fe.obs:""):""))+'">'+Number(d.slice(8))+'<br><span style="font-weight:500;font-size:10px">'+DOW[parse(d).getDay()].slice(0,3)+'</span></th>'; }).join("")+'</tr>';
   DIARIAS.forEach(x=>{
     h += '<tr><td class="act">'+x.n+'. '+esc(x.nome)+'</td>';
     days.forEach(d=>{
       const k = key("d",d,x.id), r = IDX[k];
       if (r) h += '<td class="c-'+r.status+'"><button data-cell="'+k+'" title="'+esc(ST[r.status].t+" · "+r.responsavel+(r.leitura?" · "+r.leitura:"")+(r.obs?" · "+r.obs:""))+'">'+ST[r.status].s+(r.obs?"•":"")+'<span class="ini">'+esc(iniciais(r.responsavel))+'</span></button></td>';
+      else if (diaEsp(d)) h += '<td class="fer" title="'+esc(ST[diaEsp(d).status].t)+'">'+ST[diaEsp(d).status].s+'</td>';
       else if (!isWeekday(d)) h += '<td class="we"></td>';
       else if (loaded && d<t) h += '<td class="miss" title="Dia útil sem registro"></td>';
       else h += '<td></td>';
@@ -712,13 +784,18 @@ function renderMensal(){
     s += '</tr>';
   });
   $("gridS").innerHTML = s;
+  const ext = recsOfMonth(S.mes).filter(r=>r.tipo==="e"||r.tipo==="f").sort((a,b)=>a.periodo.localeCompare(b.periodo));
+  $("mExtra").innerHTML = ext.length ? ext.map(r=>{ const tt = tarefaDe(r.tipo,r.tarefa); const k = key(r.tipo,r.periodo,r.tarefa);
+    return '<div class="ext"><span class="when">'+brY(r.periodo)+'</span>'+(r.tipo==="f" ? '<b style="color:#5E35B1">'+ST[r.status].t+'</b>'+(r.obs?' – '+esc(r.obs):'') : esc(tt.nome)+' · <span class="st '+r.status+'">'+ST[r.status].s+' '+ST[r.status].t+'</span>'+(r.obs?' – '+esc(r.obs):''))
+      +' · <span style="color:var(--gray)">'+esc(r.responsavel)+'</span> · <a href="#" data-cell="'+k+'">detalhes</a></div>'; }).join("")
+    : '<div class="empty">Nada registrado neste mês.</div>';
 }
 
 /* ---------- histórico (todas as linhas, inclusive correções) ---------- */
 function histRows(m){
   return (S.months[m]||[]).map(r=>{
-    const t = (r.tipo==="d"?DIARIAS:SEMANAIS).find(x=>x.id===r.tarefa); if (!t || !ST[r.status]) return null;
-    return {r,t,tipo:r.tipo==="d"?"Diária":"Semanal",perTxt:r.tipo==="d"?brY(r.periodo):"Semana "+br(r.periodo)+"–"+br(addDays(r.periodo,4)),k:key(r.tipo,r.periodo,r.tarefa)};
+    const t = tarefaDe(r.tipo,r.tarefa); if (!t || !ST[r.status]) return null;
+    return {r,t,tipo:TIPO_TXT[r.tipo],perTxt:perTxt(r.tipo,r.periodo),k:key(r.tipo,r.periodo,r.tarefa)};
   }).filter(Boolean).sort((a,b)=>String(b.r.em).localeCompare(String(a.r.em)));
 }
 function renderHist(){
@@ -739,7 +816,7 @@ function renderHist(){
 function csvFor(m){
   const q = v => '"'+String(v??"").replace(/"/g,'""')+'"';
   const lines = [["Tipo","Data/Semana","Nº","Atividade","Situação","Leitura","Observações","Responsável","Registrado em"].map(q).join(";")];
-  recsOfMonth(m).map(r=>{ const t=(r.tipo==="d"?DIARIAS:SEMANAIS).find(x=>x.id===r.tarefa); return t&&ST[r.status] ? [r.tipo==="d"?"Diária":"Semanal", r.tipo==="d"?brY(r.periodo):"Semana de "+brY(r.periodo), t.n, t.nome, ST[r.status].t, r.leitura, r.obs, r.responsavel, fmtTs(r.em), r.periodo] : null; })
+  recsOfMonth(m).map(r=>{ const t=tarefaDe(r.tipo,r.tarefa); return t&&ST[r.status] ? [TIPO_TXT[r.tipo], r.tipo==="s"?"Semana de "+brY(r.periodo):brY(r.periodo), t.n, t.nome, ST[r.status].t, r.leitura, r.obs, r.responsavel, fmtTs(r.em), r.periodo] : null; })
     .filter(Boolean).sort((a,b)=>a[9].localeCompare(b[9])||a[0].localeCompare(b[0])||a[2]-b[2])
     .forEach(r=>lines.push(r.slice(0,9).map(q).join(";")));
   return "\ufeff"+lines.join("\r\n");
